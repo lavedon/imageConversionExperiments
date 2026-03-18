@@ -1,0 +1,22 @@
+<html>
+<body>
+    <h1>Test Document with Local Images</h1>
+
+    <h2>PNG Image (narwhal)</h2>
+    <img src="/localImages/narwhal.png" alt="narwhal" style="max-width:300px;">
+
+    <h2>JPG Image (Terminator 2)</h2>
+    <img src="/localImages/Terminator-2-judgement-day.jpg" alt="terminator 2" style="max-width:300px;">
+
+    <h2>AVIF Image (Terminator 3)</h2>
+    <img src="/localImages/terminator-3-rise-of-the-machines-kristanna-loken-arnold-schwarzenegger.avif" alt="terminator 3" style="max-width:300px;">
+
+    <h2>Broken Image (should be stripped)</h2>
+    <img src="/localImages/does-not-exist.png" alt="broken" style="max-width:300px;">
+
+    <h2>External Image (may fail CORS)</h2>
+    <img src="https://httpbin.org/image/png" alt="external" style="max-width:300px;">
+
+    <p>End of document.</p>
+</body>
+</html>

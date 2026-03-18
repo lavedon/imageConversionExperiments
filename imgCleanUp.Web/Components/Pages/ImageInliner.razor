@@ -1,0 +1,340 @@
+@page "/image-inliner"
+@rendermode InteractiveServer
+@inject IJSRuntime JS
+
+<PageTitle>Image Inliner</PageTitle>
+
+<h1>Image Inliner Experiment</h1>
+
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item">
+        <button class="nav-link @(activeTab == "blob" ? "active" : "")" @onclick='() => activeTab = "blob"'>
+            Blob/FileReader (recommended)
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link @(activeTab == "canvas" ? "active" : "")" @onclick='() => activeTab = "canvas"'>
+            Canvas Only (for comparison)
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link @(activeTab == "fetch" ? "active" : "")" @onclick='() => activeTab = "fetch"'>
+            Fetch (textarea)
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link @(activeTab == "dom-fetch" ? "active" : "")" @onclick='() => activeTab = "dom-fetch"'>
+            Fetch (live DOM)
+        </button>
+    </li>
+</ul>
+
+@* ==================== APPROACH: Blob/FileReader (recommended) ==================== *@
+@if (activeTab == "blob")
+{
+    <div class="row">
+        <div class="col-12">
+            <h3>Blob/FileReader Inlining</h3>
+            <p>
+                Fetches images from browser cache as blobs, reads via <code>FileReader.readAsDataURL()</code>.
+                <strong>Preserves original image data</strong> — no re-encoding, no quality loss, no metadata loss.
+                Falls back to canvas if fetch fails (CORS).
+            </p>
+
+            <div class="d-flex gap-2 mb-3">
+                <button class="btn btn-primary" @onclick="InlineViaBlob" disabled="@isProcessing">
+                    Inline via Blob/FileReader
+                </button>
+                @if (blobResult != null)
+                {
+                    <button class="btn btn-outline-info" @onclick="() => sideBySide = !sideBySide">
+                        @(sideBySide ? "Single Column" : "Side by Side")
+                    </button>
+                }
+            </div>
+
+            @if (blobResult != null)
+            {
+                <ResultPanel Result="blobResult" />
+            }
+
+            <div class="row">
+                <div class="@(sideBySide && blobResult != null ? "col-md-6" : "col-12")">
+                    @if (sideBySide && blobResult != null) { <h4>Original</h4> }
+                    <div id="blob-container" class="border p-3">
+                        <div class="mb-3"><h5>PNG</h5><img src="/localImages/narwhal.png" alt="narwhal" style="max-width:300px;"></div>
+                        <div class="mb-3"><h5>JPG</h5><img src="/localImages/Terminator-2-judgement-day.jpg" alt="terminator 2" style="max-width:300px;"></div>
+                        <div class="mb-3"><h5>AVIF</h5><img src="/localImages/terminator-3-rise-of-the-machines-kristanna-loken-arnold-schwarzenegger.avif" alt="terminator 3" style="max-width:300px;"></div>
+                        <div class="mb-3"><h5>Broken (should be stripped)</h5><img src="/localImages/does-not-exist.png" alt="broken" style="max-width:300px;"></div>
+                        <div class="mb-3"><h5>External (may hit CORS)</h5><img src="https://httpbin.org/image/png" alt="external" style="max-width:200px;"></div>
+                    </div>
+                </div>
+
+                @if (sideBySide && blobResult != null && !string.IsNullOrEmpty(blobResult.Html))
+                {
+                    <div class="col-md-6">
+                        <h4>Converted (base64)</h4>
+                        <div class="border p-3">
+                            @((MarkupString)blobResult.Html)
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @if (blobResult != null && !string.IsNullOrEmpty(blobResult.Html))
+            {
+                <h4 class="mt-3">Output HTML</h4>
+                <textarea rows="12" class="form-control font-monospace mt-2" readonly style="font-size:0.8rem;">@blobResult.Html</textarea>
+
+                @if (!sideBySide)
+                {
+                    <h4 class="mt-3">Rendered Preview</h4>
+                    <div class="border p-3 mt-2">
+                        @((MarkupString)blobResult.Html)
+                    </div>
+                }
+            }
+        </div>
+    </div>
+}
+
+@* ==================== APPROACH: Canvas Only ==================== *@
+@if (activeTab == "canvas")
+{
+    <div class="row">
+        <div class="col-12">
+            <h3>Canvas-Based Inlining (for comparison)</h3>
+            <p>
+                Draws rendered image to canvas, extracts via <code>toBlob()</code> + <code>FileReader</code>.
+                <strong>Re-encodes the image</strong> — may lose quality, compression, and metadata.
+                Compare output sizes with the Blob approach.
+            </p>
+
+            <button class="btn btn-warning mb-3" @onclick="InlineViaCanvas" disabled="@isProcessing">
+                Inline via Canvas
+            </button>
+
+            @if (canvasResult != null)
+            {
+                <ResultPanel Result="canvasResult" />
+            }
+
+            <div id="canvas-container" class="border p-3">
+                <div class="mb-3"><h5>PNG</h5><img src="/localImages/narwhal.png" alt="narwhal" style="max-width:300px;"></div>
+                <div class="mb-3"><h5>JPG</h5><img src="/localImages/Terminator-2-judgement-day.jpg" alt="terminator 2" style="max-width:300px;"></div>
+                <div class="mb-3"><h5>AVIF</h5><img src="/localImages/terminator-3-rise-of-the-machines-kristanna-loken-arnold-schwarzenegger.avif" alt="terminator 3" style="max-width:300px;"></div>
+                <div class="mb-3"><h5>Broken (should be stripped)</h5><img src="/localImages/does-not-exist.png" alt="broken" style="max-width:300px;"></div>
+                <div class="mb-3"><h5>External (may hit CORS)</h5><img src="https://httpbin.org/image/png" alt="external" style="max-width:200px;"></div>
+            </div>
+
+            @if (canvasResult != null && !string.IsNullOrEmpty(canvasResult.Html))
+            {
+                <h4 class="mt-3">Output HTML</h4>
+                <textarea rows="12" class="form-control font-monospace mt-2" readonly style="font-size:0.8rem;">@canvasResult.Html</textarea>
+
+                <h4 class="mt-3">Rendered Preview</h4>
+                <div class="border p-3 mt-2">
+                    @((MarkupString)canvasResult.Html)
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@* ==================== APPROACH: Fetch from textarea ==================== *@
+@if (activeTab == "fetch")
+{
+    <div class="row">
+        <div class="col-md-6">
+            <h3>Input HTML</h3>
+            <textarea @bind="inputHtml" rows="10" class="form-control" placeholder="Paste HTML with img tags here..."></textarea>
+            <div class="mt-3">
+                <button class="btn btn-primary" @onclick="InlineViaJs" disabled="@isProcessing">Inline via Fetch</button>
+                <button class="btn btn-secondary ms-2" @onclick="LoadSample" disabled="@isProcessing">Load Sample</button>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <h3>Results</h3>
+            @if (fetchResult != null)
+            {
+                <ResultPanel Result="fetchResult" />
+            }
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(fetchOutputHtml))
+    {
+        <h4 class="mt-3">Output HTML</h4>
+        <textarea rows="10" class="form-control font-monospace mt-2" readonly style="font-size:0.8rem;">@fetchOutputHtml</textarea>
+
+        <h4 class="mt-3">Rendered Preview</h4>
+        <div class="border p-3 mt-2">
+            @((MarkupString)fetchOutputHtml)
+        </div>
+    }
+}
+
+@* ==================== APPROACH: Fetch from live DOM ==================== *@
+@if (activeTab == "dom-fetch")
+{
+    <div class="row">
+        <div class="col-12">
+            <h3>Live DOM Test (Fetch)</h3>
+            <p>Images rendered in the browser. Click button to re-fetch and convert to data URIs.</p>
+
+            <button class="btn btn-success mb-3" @onclick="InlineFromDomFetch" disabled="@isProcessing">
+                Inline from DOM (Fetch)
+            </button>
+
+            @if (domFetchResult != null)
+            {
+                <ResultPanel Result="domFetchResult" />
+            }
+
+            <div id="dom-fetch-container" class="border p-3">
+                <p>Sample content with images:</p>
+                <img src="https://httpbin.org/image/png" alt="test png" style="max-width:200px;">
+                <img src="https://httpbin.org/image/jpeg" alt="test jpg" style="max-width:200px;">
+                <img src="https://fake.invalid/broken.png" alt="broken image" style="max-width:200px;">
+            </div>
+
+            @if (domFetchResult != null && !string.IsNullOrEmpty(domFetchResult.Html))
+            {
+                <h4 class="mt-3">Output HTML</h4>
+                <textarea rows="10" class="form-control font-monospace mt-2" readonly style="font-size:0.8rem;">@domFetchResult.Html</textarea>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private string activeTab = "blob";
+    private string inputHtml = "";
+    private string fetchOutputHtml = "";
+    private bool isProcessing;
+    private bool sideBySide;
+
+    private InlineResult? fetchResult;
+    private InlineResult? domFetchResult;
+    private InlineResult? blobResult;
+    private InlineResult? canvasResult;
+    private IJSObjectReference? module;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/imageInliner.js");
+        }
+    }
+
+    private void LoadSample()
+    {
+        inputHtml = @"<html><body>
+    <h1>Test Document</h1>
+    <img src=""https://httpbin.org/image/png"" alt=""valid png"">
+    <img src=""https://fake.invalid/broken.png"" alt=""broken image"">
+    <img src=""https://httpbin.org/image/jpeg"" alt=""valid jpeg"">
+    <p>End of document</p>
+</body></html>";
+    }
+
+    private async Task InlineViaJs()
+    {
+        if (module == null || string.IsNullOrWhiteSpace(inputHtml)) return;
+        isProcessing = true;
+        try
+        {
+            fetchResult = await module.InvokeAsync<InlineResult>("inlineImages", inputHtml);
+            fetchOutputHtml = fetchResult?.Html ?? "";
+        }
+        finally { isProcessing = false; }
+    }
+
+    private async Task InlineFromDomFetch()
+    {
+        if (module == null) return;
+        isProcessing = true;
+        try
+        {
+            domFetchResult = await module.InvokeAsync<InlineResult>("inlineImagesFromDom", "#dom-fetch-container");
+        }
+        finally { isProcessing = false; }
+    }
+
+    private async Task InlineViaBlob()
+    {
+        if (module == null) return;
+        isProcessing = true;
+        try
+        {
+            blobResult = await module.InvokeAsync<InlineResult>("inlineImagesViaBlob", "#blob-container");
+        }
+        finally { isProcessing = false; }
+    }
+
+    private async Task InlineViaCanvas()
+    {
+        if (module == null) return;
+        isProcessing = true;
+        try
+        {
+            canvasResult = await module.InvokeAsync<InlineResult>("inlineImagesViaCanvas", "#canvas-container");
+        }
+        finally { isProcessing = false; }
+    }
+
+    private class InlineResult
+    {
+        public int Inlined { get; set; }
+        public int Removed { get; set; }
+        public string[] Errors { get; set; } = [];
+        public string Html { get; set; } = "";
+        public DetailEntry[] Details { get; set; } = [];
+    }
+
+    private class DetailEntry
+    {
+        public string Src { get; set; } = "";
+        public string Method { get; set; } = "";
+        public int Size { get; set; }
+    }
+
+    private RenderFragment<InlineResult> ResultPanel = result => __builder =>
+    {
+        <div class="alert alert-info py-2">
+            <strong>Inlined:</strong> @result.Inlined |
+            <strong>Removed:</strong> @result.Removed
+        </div>
+
+        @if (result.Errors?.Length > 0)
+        {
+            <div class="alert alert-warning py-2">
+                <strong>Errors:</strong>
+                <ul class="mb-0">
+                    @foreach (var err in result.Errors)
+                    {
+                        <li><small>@err</small></li>
+                    }
+                </ul>
+            </div>
+        }
+
+        @if (result.Details?.Length > 0)
+        {
+            <table class="table table-sm table-bordered mb-3" style="max-width:700px;">
+                <thead><tr><th>Source</th><th>Method</th><th>Size (KB)</th></tr></thead>
+                <tbody>
+                    @foreach (var d in result.Details)
+                    {
+                        <tr class="@(d.Method == "FAILED" ? "table-danger" : "")">
+                            <td><small>@d.Src</small></td>
+                            <td>@d.Method</td>
+                            <td>@d.Size</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    };
+}
