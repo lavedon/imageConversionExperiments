@@ -119,6 +119,21 @@ export async function inlineImagesViaBlob(containerSelector) {
     }
 
     results.html = container.innerHTML;
+
+    // Append converted HTML to output div if it exists
+    const outputDiv = document.getElementById(containerSelector.replace('#', '') + '-output');
+    if (outputDiv) {
+        outputDiv.innerHTML = '';
+        const heading = document.createElement('h4');
+        heading.textContent = 'Rendered Preview (via appendChild)';
+        outputDiv.appendChild(heading);
+
+        const preview = document.createElement('div');
+        preview.className = 'border p-3';
+        preview.innerHTML = results.html;
+        outputDiv.appendChild(preview);
+    }
+
     return results;
 }
 
@@ -156,6 +171,21 @@ export async function inlineImagesViaCanvas(containerSelector) {
     }
 
     results.html = container.innerHTML;
+
+    // Append converted HTML to output div if it exists
+    const canvasOutputDiv = document.getElementById(containerSelector.replace('#', '') + '-output');
+    if (canvasOutputDiv) {
+        canvasOutputDiv.innerHTML = '';
+        const heading = document.createElement('h4');
+        heading.textContent = 'Rendered Preview (via appendChild)';
+        canvasOutputDiv.appendChild(heading);
+
+        const preview = document.createElement('div');
+        preview.className = 'border p-3';
+        preview.innerHTML = results.html;
+        canvasOutputDiv.appendChild(preview);
+    }
+
     return results;
 }
 

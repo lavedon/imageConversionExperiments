@@ -41,58 +41,29 @@
                 Falls back to canvas if fetch fails (CORS).
             </p>
 
-            <div class="d-flex gap-2 mb-3">
-                <button class="btn btn-primary" @onclick="InlineViaBlob" disabled="@isProcessing">
-                    Inline via Blob/FileReader
-                </button>
-                @if (blobResult != null)
-                {
-                    <button class="btn btn-outline-info" @onclick="() => sideBySide = !sideBySide">
-                        @(sideBySide ? "Single Column" : "Side by Side")
-                    </button>
-                }
-            </div>
+            <button class="btn btn-primary mb-3" @onclick="InlineViaBlob" disabled="@isProcessing">
+                Inline via Blob/FileReader
+            </button>
 
             @if (blobResult != null)
             {
                 <ResultPanel Result="blobResult" />
             }
 
-            <div class="row">
-                <div class="@(sideBySide && blobResult != null ? "col-md-6" : "col-12")">
-                    @if (sideBySide && blobResult != null) { <h4>Original</h4> }
-                    <div id="blob-container" class="border p-3">
-                        <div class="mb-3"><h5>PNG</h5><img src="/localImages/narwhal.png" alt="narwhal" style="max-width:300px;"></div>
-                        <div class="mb-3"><h5>JPG</h5><img src="/localImages/Terminator-2-judgement-day.jpg" alt="terminator 2" style="max-width:300px;"></div>
-                        <div class="mb-3"><h5>AVIF</h5><img src="/localImages/terminator-3-rise-of-the-machines-kristanna-loken-arnold-schwarzenegger.avif" alt="terminator 3" style="max-width:300px;"></div>
-                        <div class="mb-3"><h5>Broken (should be stripped)</h5><img src="/localImages/does-not-exist.png" alt="broken" style="max-width:300px;"></div>
-                        <div class="mb-3"><h5>External (may hit CORS)</h5><img src="https://httpbin.org/image/png" alt="external" style="max-width:200px;"></div>
-                    </div>
-                </div>
-
-                @if (sideBySide && blobResult != null && !string.IsNullOrEmpty(blobResult.Html))
-                {
-                    <div class="col-md-6">
-                        <h4>Converted (base64)</h4>
-                        <div class="border p-3">
-                            @((MarkupString)blobResult.Html)
-                        </div>
-                    </div>
-                }
+            <div id="blob-container" class="border p-3">
+                <div class="mb-3"><h5>PNG</h5><img src="/localImages/narwhal.png" alt="narwhal" style="max-width:300px;"></div>
+                <div class="mb-3"><h5>JPG</h5><img src="/localImages/Terminator-2-judgement-day.jpg" alt="terminator 2" style="max-width:300px;"></div>
+                <div class="mb-3"><h5>AVIF</h5><img src="/localImages/terminator-3-rise-of-the-machines-kristanna-loken-arnold-schwarzenegger.avif" alt="terminator 3" style="max-width:300px;"></div>
+                <div class="mb-3"><h5>Broken (should be stripped)</h5><img src="/localImages/does-not-exist.png" alt="broken" style="max-width:300px;"></div>
+                <div class="mb-3"><h5>External (may hit CORS)</h5><img src="https://httpbin.org/image/png" alt="external" style="max-width:200px;"></div>
             </div>
+
+            <div id="blob-output" class="mt-3"></div>
 
             @if (blobResult != null && !string.IsNullOrEmpty(blobResult.Html))
             {
                 <h4 class="mt-3">Output HTML</h4>
                 <textarea rows="12" class="form-control font-monospace mt-2" readonly style="font-size:0.8rem;">@blobResult.Html</textarea>
-
-                @if (!sideBySide)
-                {
-                    <h4 class="mt-3">Rendered Preview</h4>
-                    <div class="border p-3 mt-2">
-                        @((MarkupString)blobResult.Html)
-                    </div>
-                }
             }
         </div>
     </div>
@@ -127,15 +98,12 @@
                 <div class="mb-3"><h5>External (may hit CORS)</h5><img src="https://httpbin.org/image/png" alt="external" style="max-width:200px;"></div>
             </div>
 
+            <div id="canvas-container-output" class="mt-3"></div>
+
             @if (canvasResult != null && !string.IsNullOrEmpty(canvasResult.Html))
             {
                 <h4 class="mt-3">Output HTML</h4>
                 <textarea rows="12" class="form-control font-monospace mt-2" readonly style="font-size:0.8rem;">@canvasResult.Html</textarea>
-
-                <h4 class="mt-3">Rendered Preview</h4>
-                <div class="border p-3 mt-2">
-                    @((MarkupString)canvasResult.Html)
-                </div>
             }
         </div>
     </div>
@@ -212,7 +180,6 @@
     private string inputHtml = "";
     private string fetchOutputHtml = "";
     private bool isProcessing;
-    private bool sideBySide;
 
     private InlineResult? fetchResult;
     private InlineResult? domFetchResult;
