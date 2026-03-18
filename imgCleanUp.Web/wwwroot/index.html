@@ -1,0 +1,237 @@
+<!-- *** NOTE: START ASPIRE THEN LOAD THIS PAGE AT https://localhost:<aspire-asigned-port-for-blazor>/index.html or the local image paths won't work *** -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Inliner - Blob/FileReader</title>
+    <style>
+        body { font-family: sans-serif; max-width: 900px; margin: 20px auto; padding: 0 20px; }
+        .image-item { margin-bottom: 20px; }
+        .image-item img { max-width: 300px; display: block; margin-top: 5px; }
+        #container { border: 1px solid #ccc; padding: 15px; }
+        #results { margin: 15px 0; padding: 10px; background: #e8f4f8; display: none; }
+        #errors { margin: 15px 0; padding: 10px; background: #fff3cd; display: none; }
+        #details-table { border-collapse: collapse; margin: 15px 0; display: none; }
+        #details-table th, #details-table td { border: 1px solid #ccc; padding: 4px 8px; text-align: left; font-size: 0.85rem; }
+        #details-table .failed { background: #f8d7da; }
+        #output-html { width: 100%; height: 200px; font-family: monospace; font-size: 0.8rem; margin-top: 10px; }
+        #preview { border: 1px solid #ccc; padding: 15px; margin-top: 15px; }
+        button { padding: 8px 16px; font-size: 1rem; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h1>Image Inliner - Blob/FileReader</h1>
+    <p>
+        Fetches images from browser cache as blobs, reads via <code>FileReader.readAsDataURL()</code>.
+        <strong>Preserves original image data</strong> — no re-encoding, no quality loss, no metadata loss.
+        Falls back to canvas if fetch fails (CORS).
+    </p>
+
+    <button onclick="run()">Inline via Blob/FileReader</button>
+
+    <div id="results"></div>
+    <div id="errors"></div>
+    <table id="details-table">
+        <thead><tr><th>Source</th><th>Method</th><th>Size (KB)</th></tr></thead>
+        <tbody id="details-body"></tbody>
+    </table>
+
+    <div id="container">
+        <div class="image-item">
+            <h4>PNG</h4>
+            <img src="/localImages/narwhal.png" alt="narwhal">
+        </div>
+        <div class="image-item">
+            <h4>JPG</h4>
+            <img src="/localImages/Terminator-2-judgement-day.jpg" alt="terminator 2">
+        </div>
+        <div class="image-item">
+            <h4>AVIF</h4>
+            <img src="/localImages/terminator-3-rise-of-the-machines-kristanna-loken-arnold-schwarzenegger.avif" alt="terminator 3">
+        </div>
+        <div class="image-item">
+            <h4>Broken (should be stripped)</h4>
+            <img src="/localImages/does-not-exist.png" alt="broken">
+        </div>
+        <div class="image-item">
+            <h4>External (may hit CORS)</h4>
+            <img src="https://httpbin.org/image/png" alt="external" style="max-width:200px;">
+        </div>
+    </div>
+
+    <h3 id="output-heading" style="display:none; margin-top:20px;">Output HTML</h3>
+    <textarea id="output-html" readonly style="display:none;"></textarea>
+
+    <h3 id="preview-heading" style="display:none; margin-top:20px;">Rendered Preview</h3>
+    <div id="preview" style="display:none;"></div>
+
+<script>
+
+async function inlineImagesViaBlob(containerSelector) {
+    const container = document.querySelector(containerSelector);
+    if (!container) return { error: 'Container not found', inlined: 0, removed: 0, errors: [], details: [], html: '' };
+
+    const imgs = container.querySelectorAll('img[src]');
+    console.log('[blob] Found images:', imgs.length);
+
+    const results = { inlined: 0, removed: 0, errors: [], details: [] };
+
+    for (const img of imgs) {
+        const originalSrc = img.src;
+        if (originalSrc.startsWith('data:')) continue;
+
+        console.log('[blob] Processing:', originalSrc);
+
+        let dataUrl = null;
+        let method = '';
+
+        try {
+            dataUrl = await fetchAsDataUrl(originalSrc);
+            method = 'blob/FileReader';
+        } catch (fetchErr) {
+            console.warn('[blob] Fetch failed, trying canvas fallback:', fetchErr.message);
+            try {
+                dataUrl = await canvasFallback(img);
+                method = 'canvas fallback';
+            } catch (canvasErr) {
+                console.error('[blob] Both methods failed:', originalSrc, canvasErr.message);
+                results.errors.push(originalSrc + ': blob(' + fetchErr.message + '), canvas(' + canvasErr.message + ')');
+                img.removeAttribute('src');
+                img.alt = '[image removed: ' + (img.alt || 'unknown') + ']';
+                results.removed++;
+                results.details.push({ src: truncate(originalSrc), method: 'FAILED', size: 0 });
+                continue;
+            }
+        }
+
+        img.src = dataUrl;
+        results.inlined++;
+        var sizeKb = Math.round(dataUrl.length / 1024);
+        console.log('[blob] Inlined via ' + method + ': ' + sizeKb + 'KB');
+        results.details.push({ src: truncate(originalSrc), method: method, size: sizeKb });
+    }
+
+    results.html = container.innerHTML;
+    return results;
+}
+
+async function fetchAsDataUrl(url) {
+    var response = await fetch(url);
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+
+    var blob = await response.blob();
+    console.log('[fetchAsDataUrl] Blob type: ' + blob.type + ', size: ' + blob.size + ' bytes');
+
+    return new Promise(function(resolve, reject) {
+        var reader = new FileReader();
+        reader.onload = function() { resolve(reader.result); };
+        reader.onerror = function() { reject(new Error('FileReader failed')); };
+        reader.readAsDataURL(blob);
+    });
+}
+
+/* Do we really need the canvas fall back I wonder */
+function canvasFallback(imgElement) {
+    return new Promise(function(resolve, reject) {
+        function convert() {
+            if (imgElement.naturalWidth === 0) {
+                reject(new Error('Image failed to load (naturalWidth is 0)'));
+                return;
+            }
+
+            var mime = getMimeFromSrc(imgElement.src);
+            var canvas = document.createElement('canvas');
+            canvas.width = imgElement.naturalWidth;
+            canvas.height = imgElement.naturalHeight;
+
+            var ctx = canvas.getContext('2d');
+            ctx.drawImage(imgElement, 0, 0);
+
+            canvas.toBlob(
+                function(blob) {
+                    if (!blob) { reject(new Error('canvas.toBlob() returned null')); return; }
+                    console.log('[canvasFallback] toBlob type: ' + blob.type + ', size: ' + blob.size + ' bytes');
+
+                    var reader = new FileReader();
+                    reader.onload = function() { resolve(reader.result); };
+                    reader.onerror = function() { reject(new Error('FileReader failed on canvas blob')); };
+                    reader.readAsDataURL(blob);
+                },
+                mime,
+                0.95
+            );
+        }
+
+        if (imgElement.complete) {
+            convert();
+        } else {
+            imgElement.onload = convert;
+            imgElement.onerror = function() { reject(new Error('Image failed to load')); };
+        }
+    });
+}
+
+var EXT_TO_MIME = {
+    '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif',
+    '.bmp': 'image/bmp', '.svg': 'image/svg+xml'
+};
+
+function getMimeFromSrc(src) {
+    try {
+        var url = new URL(src, window.location.origin);
+        var path = url.pathname.toLowerCase();
+        for (var ext in EXT_TO_MIME) {
+            if (path.endsWith(ext)) return EXT_TO_MIME[ext];
+        }
+    } catch (e) {}
+    return 'image/png';
+}
+
+function truncate(str, len) {
+    len = len || 80;
+    return str.length > len ? str.substring(0, len) + '...' : str;
+}
+
+/* This is just the display for the debug windows etc. We don't need this in a real app .*/
+async function run() {
+    var result = await inlineImagesViaBlob('#container');
+
+    var resultsDiv = document.getElementById('results');
+    resultsDiv.style.display = 'block';
+    resultsDiv.innerHTML = '<strong>Inlined:</strong> ' + result.inlined + ' | <strong>Removed:</strong> ' + result.removed;
+
+    if (result.errors.length > 0) {
+        var errorsDiv = document.getElementById('errors');
+        errorsDiv.style.display = 'block';
+        errorsDiv.innerHTML = '<strong>Errors:</strong><ul>' +
+            result.errors.map(function(e) { return '<li><small>' + e + '</small></li>'; }).join('') +
+            '</ul>';
+    }
+
+    if (result.details.length > 0) {
+        var table = document.getElementById('details-table');
+        table.style.display = 'table';
+        var tbody = document.getElementById('details-body');
+        tbody.innerHTML = result.details.map(function(d) {
+            return '<tr class="' + (d.method === 'FAILED' ? 'failed' : '') + '">' +
+                '<td><small>' + d.src + '</small></td>' +
+                '<td>' + d.method + '</td>' +
+                '<td>' + d.size + '</td></tr>';
+        }).join('');
+    }
+
+    document.getElementById('output-heading').style.display = 'block';
+    var outputTextarea = document.getElementById('output-html');
+    outputTextarea.style.display = 'block';
+    outputTextarea.value = result.html;
+
+    document.getElementById('preview-heading').style.display = 'block';
+    var preview = document.getElementById('preview');
+    preview.style.display = 'block';
+    preview.innerHTML = result.html;
+}
+</script>
+</body>
+</html>
